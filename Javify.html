@@ -9907,10 +9907,12 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
   var FONT='-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,Helvetica,Arial,sans-serif';
 
   var GLOB=[
-    {k:'P_10_pct',label:'Pedido 10',unit:'%',dec:2,ring:'good',obj:100,low:false,pair:'A'},
-    {k:'P_Completo_pct',label:'Pedido completo',unit:'%',dec:2,ring:'bad',obj:100,low:false,pair:'A'},
-    {k:'P_Perfecto_Estado_pct',label:'Pedido en perfecto estado',l2:'Perfecto estado',l3:'Perf. estado',unit:'%',dec:2,ring:'amber',obj:100,low:false,pair:'B'},
-    {k:'P_a_Tiempo_pct',label:'Pedido a tiempo',unit:'%',dec:2,ring:'blue',obj:100,low:false,pair:'B'}
+    /* (24/11/2026) los cuatro van de 0 a 10, no de 0 a 100 (columnas nuevas del SQL de Farolas v3).
+       esc = tope de la escala: el rosco se llena con valor/esc y el 10 es aspiracion, como antes el 100. */
+    {k:'P_10',label:'Pedido 10',unit:'',dec:2,ring:'good',obj:10,esc:10,low:false,pair:'A'},
+    {k:'P_Completo',label:'Pedido completo',unit:'',dec:2,ring:'bad',obj:10,esc:10,low:false,pair:'A'},
+    {k:'P_Perfecto_Estado',label:'Pedido en perfecto estado',l2:'Perfecto estado',l3:'Perf. estado',unit:'',dec:2,ring:'amber',obj:10,esc:10,low:false,pair:'B'},
+    {k:'P_a_Tiempo',label:'Pedido a tiempo',unit:'',dec:2,ring:'blue',obj:10,esc:10,low:false,pair:'B'}
   ];
   var GRUPOS=[
     {t:'Pedido completo', ms:[
@@ -10052,6 +10054,9 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
   /* numero grande + unidad pequena al lado (misma linea) */
   function valHTML(m,x){ if(x==null||isNaN(x))return '—'; if(m.isMin)return hhmm(x);
     return fmtN(x,m.dec)+(m.unit?(m.unit==='%'?'<u>%</u>':'<u>'+m.unit+'</u>'):''); }
+  /* (24/11/2026) unidad de los roscos: '%' y ' pp' solo si el indicador va en %; los de 0 a 10 van sin unidad */
+  function faSufR(m){ return m.unit==='%'?'%':''; }
+  function faSufD(m){ return m.unit==='%'?' pp':''; }
   function ringColor(m){ return m.ring==='good'?cvar('--good'):m.ring==='bad'?cvar('--bad'):m.ring==='amber'?AMBAR:m.ring==='blue'?AZUL:cvar('--brand'); }
 
   /* ¿Este objetivo se puede cumplir? El 100 % de los indicadores globales no: es la aspiracion.
@@ -10062,7 +10067,7 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
      encima es peor de verdad, asi que se enseña y colorea como cualquier otro. */
   function objUtil(m){
     if(m.obj==null) return false;
-    if(m.obj===100 && !m.low) return false;
+    if(!m.low && m.obj===(m.esc||100)) return false;   /* (24/11/2026) el tope de su escala: 100 o, en los de 0 a 10, 10 */
     return true; }
   /* Color de la tarjeta: el objetivo cuando lo hay de verdad; si no, el salto frente a la
      referencia. Nunca un rojo permanente que no se puede quitar haciendolo bien. */
@@ -10465,11 +10470,11 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
     if((host.clientWidth||0)<40){ PENDING=true; return; }
     var line=cvar('--line2'), ink=cvar('--ink');
     GLOB.forEach(function(m){ var v=dayIgual(rows,m.k), ref=same?null:dayIgual(rrows,m.k);
-      var box=$('fa_r_'+m.k), col=ringColor(m), pct=(v==null||isNaN(v))?0:Math.max(0,Math.min(100,v));
+      var box=$('fa_r_'+m.k), col=ringColor(m), pct=(v==null||isNaN(v))?0:Math.max(0,Math.min(100,v*100/(m.esc||100)));
       if(box&&window.Plotly){
         var data=[{type:'pie',domain:{x:[0,1],y:[0,1]},values:[pct,100-pct],hole:.73,sort:false,direction:'clockwise',marker:{colors:[col,line]},textinfo:'none',hoverinfo:'skip'}];
         /* marca de la referencia: anillo concentrico con un sector finisimo en su posicion */
-        if(!same&&ref!=null&&!isNaN(ref)){ var rp=Math.max(0,Math.min(100,ref)), w=0.9;
+        if(!same&&ref!=null&&!isNaN(ref)){ var rp=Math.max(0,Math.min(100,ref*100/(m.esc||100))), w=0.9;
           data.push({type:'pie',domain:{x:[0,1],y:[0,1]},hole:.6,sort:false,direction:'clockwise',textinfo:'none',hoverinfo:'skip',
             values:[Math.max(0,rp-w/2), w, Math.max(0,100-rp-w/2)],
             marker:{colors:['rgba(0,0,0,0)',cvar('--ink'),'rgba(0,0,0,0)']}}); }
@@ -10480,12 +10485,12 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
         var rcw=box.clientWidth||0, rch=box.clientHeight||138;
         var lay={margin:{l:6,r:6,t:6,b:6},paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',showlegend:false,
           transition:{duration:0},
-          annotations:[{text:(v==null?'—':fmtN(v,m.dec)+'%'),x:.5,y:.5,showarrow:false,font:{size:(window.jvRoscoLetra?window.jvRoscoLetra(rcw,rch,(v==null?'—':fmtN(v,m.dec)+'%')):Math.round(Math.max(11,Math.min(19,rch*0.145)))),color:ink,family:FONT}}]};   /* (v5) cabe en el agujero (cambios/72) */   /* (v3) la letra crece con el rosco: a 138 px, 19 como antes */
+          annotations:[{text:(v==null?'—':fmtN(v,m.dec)+faSufR(m)),x:.5,y:.5,showarrow:false,font:{size:(window.jvRoscoLetra?window.jvRoscoLetra(rcw,rch,(v==null?'—':fmtN(v,m.dec)+faSufR(m))):Math.round(Math.max(11,Math.min(19,rch*0.145)))),color:ink,family:FONT}}]};   /* (v5) cabe en el agujero (cambios/72) */   /* (v3) la letra crece con el rosco: a 138 px, 19 como antes */
         if(rcw>0){ lay.width=rcw; lay.height=rch; }
         try{ Plotly.newPlot(box,data,lay,{displayModeBar:false,responsive:false}); }catch(e){} }
       var d=$('fa_rd_'+m.k), rr=$('fa_rr_'+m.k);
-      if(d) d.innerHTML=(same||v==null||ref==null)?'':('<span style="color:'+clsColor(cmpClass(m,v,ref))+'">'+((v-ref)>0?'+':'')+fmtN(v-ref,m.dec)+' pp</span>');
-      if(rr) rr.textContent=(same||ref==null)?'':(refLabel()+' '+fmtN(ref,m.dec)+'%');
+      if(d) d.innerHTML=(same||v==null||ref==null)?'':('<span style="color:'+clsColor(cmpClass(m,v,ref))+'">'+((v-ref)>0?'+':'')+fmtN(v-ref,m.dec)+faSufD(m)+'</span>');
+      if(rr) rr.textContent=(same||ref==null)?'':(refLabel()+' '+fmtN(ref,m.dec)+faSufR(m));
     }); }
 
   /* ===== TARJETAS · fuente unica =====
@@ -10671,10 +10676,10 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
       : '<span><i style="background:var(--good)"></i>'+P.lab+' · '+(modo==='dia'?'media diaria':modo==='sem'?'media semanal (lunes a domingo)':'media mensual')+'</span>';
 
     var PR={};
-    ['A','B'].forEach(function(pr){ var vals=[]; GLOB.forEach(function(m){ if(m.pair!==pr)return;
+    ['A','B'].forEach(function(pr){ var vals=[], E=100; GLOB.forEach(function(m){ if(m.pair!==pr)return; E=m.esc||100;
         ser(m.k,keysA).concat(dosAnios?ser(m.k,keysB):[]).forEach(function(v){ if(v!=null&&!isNaN(v))vals.push(v); }); vals.push(m.obj); });
-      if(vals.length){ var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals), pad=Math.max(0.4,(mx-mn)*0.16);
-        PR[pr]=[mn-pad, Math.min(100.8,mx+pad)]; } });
+      if(vals.length){ var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals), pad=Math.max(0.4*E/100,(mx-mn)*0.16);
+        PR[pr]=[mn-pad, Math.min(E*1.008,mx+pad)];   /* (24/11/2026) el tope, el de su escala */ } });
 
     /* El objetivo de la linea discontinua tiene que ser el del PERIODO pintado, no el de las
        tarjetas (que miran un mes). Mismo calculo, otras filas. */
@@ -11030,22 +11035,22 @@ window.addEventListener('load',function(){ setTimeout(function(){ try{ if(window
     if(rh){ rh.innerHTML=GLOB.map(function(m){ return '<div class="fa-ring"><div class="rl">'+labHTML(m)+'</div><div class="rc" id="cf_r_'+m.k+'"></div><div class="rdel" id="cf_rd_'+m.k+'"></div><div class="rref" id="cf_rr_'+m.k+'"></div></div>'; }).join('');
       var line=cvar('--line2'), inkC=cvar('--ink');
       GLOB.forEach(function(m){ var v=dayIgual(rows,m.k), rv=hasRef?dayIgual(rrows,m.k):null;
-        var box=document.getElementById('cf_r_'+m.k), col=ringColor(m), pct=(v==null||isNaN(v))?0:Math.max(0,Math.min(100,v));
+        var box=document.getElementById('cf_r_'+m.k), col=ringColor(m), pct=(v==null||isNaN(v))?0:Math.max(0,Math.min(100,v*100/(m.esc||100)));
         if(box&&window.Plotly){
           var data=[{type:'pie',domain:{x:[0,1],y:[0,1]},values:[pct,100-pct],hole:.73,sort:false,direction:'clockwise',marker:{colors:[col,line]},textinfo:'none',hoverinfo:'skip'}];
-          if(rv!=null&&!isNaN(rv)){ var rp=Math.max(0,Math.min(100,rv)), w=0.9;
+          if(rv!=null&&!isNaN(rv)){ var rp=Math.max(0,Math.min(100,rv*100/(m.esc||100))), w=0.9;
             data.push({type:'pie',domain:{x:[0,1],y:[0,1]},hole:.6,sort:false,direction:'clockwise',textinfo:'none',hoverinfo:'skip',
               values:[Math.max(0,rp-w/2), w, Math.max(0,100-rp-w/2)], marker:{colors:['rgba(0,0,0,0)',inkC,'rgba(0,0,0,0)']}}); }
           /* mismas medidas explicitas que en los roscos de Farolas, por lo mismo */
           var ccw=box.clientWidth||0, cch=box.clientHeight||138;
           var lay={margin:{l:6,r:6,t:6,b:6},paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',showlegend:false,
             transition:{duration:0},
-            annotations:[{text:(v==null?'—':fmtN(v,m.dec)+'%'),x:.5,y:.5,showarrow:false,font:{size:(window.jvRoscoLetra?window.jvRoscoLetra(ccw,cch,(v==null?'—':fmtN(v,m.dec)+'%')):Math.round(Math.max(11,Math.min(19,cch*0.145)))),color:inkC,family:FONT}}]};   /* (v5) cabe en el agujero (cambios/72) */   /* (v3) la letra crece con el rosco: a 138 px, 19 como antes */
+            annotations:[{text:(v==null?'—':fmtN(v,m.dec)+faSufR(m)),x:.5,y:.5,showarrow:false,font:{size:(window.jvRoscoLetra?window.jvRoscoLetra(ccw,cch,(v==null?'—':fmtN(v,m.dec)+faSufR(m))):Math.round(Math.max(11,Math.min(19,cch*0.145)))),color:inkC,family:FONT}}]};   /* (v5) cabe en el agujero (cambios/72) */   /* (v3) la letra crece con el rosco: a 138 px, 19 como antes */
           if(ccw>0){ lay.width=ccw; lay.height=cch; }
           try{ Plotly.newPlot(box,data,lay,{displayModeBar:false,responsive:false}); }catch(e){} }
         var d=document.getElementById('cf_rd_'+m.k), rr=document.getElementById('cf_rr_'+m.k);
-        if(d) d.innerHTML=(v==null||rv==null)?'':('<span style="color:'+clsColor(cmpClass(m,v,rv))+'">'+((v-rv)>0?'+':'')+fmtN(v-rv,m.dec)+' pp</span>');
-        if(rr) rr.textContent=(rv==null)?'':(selName(ref)+' '+fmtN(rv,m.dec)+'%');
+        if(d) d.innerHTML=(v==null||rv==null)?'':('<span style="color:'+clsColor(cmpClass(m,v,rv))+'">'+((v-rv)>0?'+':'')+fmtN(v-rv,m.dec)+faSufD(m)+'</span>');
+        if(rr) rr.textContent=(rv==null)?'':(selName(ref)+' '+fmtN(rv,m.dec)+faSufR(m));
       }); }
     return true; };
 
